@@ -5,6 +5,7 @@
 ]]
 
 local Config = require(script.Parent.Config)
+local SkinContract = require(script.Parent.SkinContract)
 
 local PrefabValidator = {}
 
@@ -211,6 +212,70 @@ function PrefabValidator.validateOne(
 		internalOverlaps = internalOverlaps,
 		ok = true,
 	}
+end
+
+function PrefabValidator.validateAnchorsAndSkin(model: Model): { string }
+	local errors: { string } = {}
+	local floor = model.PrimaryPart
+	if floor == nil or not floor:IsA("BasePart") then
+		table.insert(errors, model.Name .. ": missing PrimaryPart Floor")
+		return errors
+	end
+	local floorCF = floor.CFrame
+	local halfLimit = Config.CELL / 2 - Config.WALL_T + EPS
+
+	for _, desc in model:GetDescendants() do
+		if desc:IsA("BasePart") then
+			if
+				desc:IsDescendantOf(model:FindFirstChild(SkinContract.PLACEHOLDER_FOLDER) or model)
+				and desc.Parent ~= model
+			then
+				if desc.Parent and desc.Parent.Name == SkinContract.PLACEHOLDER_FOLDER and desc.CanCollide then
+					table.insert(
+						errors,
+						model.Name .. "." .. desc.Name .. ": PlaceholderArt must have CanCollide=false"
+					)
+				end
+			elseif SkinContract.isStructuralName(desc.Name) then
+				if SkinContract.resolveSkinKey(desc) == nil then
+					table.insert(errors, model.Name .. "." .. desc.Name .. ": missing SkinKey mapping")
+				end
+			end
+
+			local name = desc.Name
+			if name:sub(1, #SkinContract.ANCHOR_PREFIXES.PROP) == SkinContract.ANCHOR_PREFIXES.PROP then
+				local fp = desc:GetAttribute("FootprintSize")
+				local slotType = desc:GetAttribute("SlotType")
+				if typeof(fp) ~= "Vector3" then
+					table.insert(errors, model.Name .. "." .. name .. ": missing Vector3 FootprintSize")
+				end
+				if typeof(slotType) ~= "string" or not SkinContract.VALID_SLOT_TYPES[slotType] then
+					table.insert(errors, model.Name .. "." .. name .. ": invalid SlotType")
+				end
+				local rel = floorCF:PointToObjectSpace(desc.Position)
+				if math.abs(rel.X) > halfLimit or math.abs(rel.Z) > halfLimit then
+					table.insert(errors, model.Name .. "." .. name .. ": outside room interior")
+				end
+			elseif name:sub(1, #SkinContract.ANCHOR_PREFIXES.LOOT) == SkinContract.ANCHOR_PREFIXES.LOOT then
+				local tier = desc:GetAttribute("Tier")
+				if typeof(tier) ~= "string" or not SkinContract.VALID_LOOT_TIERS[tier] then
+					table.insert(errors, model.Name .. "." .. name .. ": invalid Tier")
+				end
+			elseif name:sub(1, #SkinContract.ANCHOR_PREFIXES.HIDING) == SkinContract.ANCHOR_PREFIXES.HIDING then
+				local hideType = desc:GetAttribute("HideType")
+				if typeof(hideType) ~= "string" or not SkinContract.VALID_HIDE_TYPES[hideType] then
+					table.insert(errors, model.Name .. "." .. name .. ": invalid HideType")
+				end
+			elseif name:sub(1, #SkinContract.ANCHOR_PREFIXES.LIGHT) == SkinContract.ANCHOR_PREFIXES.LIGHT then
+				local zr = desc:GetAttribute("ZoneRequired")
+				if typeof(zr) ~= "boolean" then
+					table.insert(errors, model.Name .. "." .. name .. ": missing boolean ZoneRequired")
+				end
+			end
+		end
+	end
+
+	return errors
 end
 
 function PrefabValidator.validateAll(folder: Folder): { PrefabCheckResult }

@@ -24,6 +24,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Config = require(script.Parent.Config)
 local DoorResolver = require(script.Parent.DoorResolver)
 local PrefabValidator = require(script.Parent.PrefabValidator)
+local SkinContract = require(script.Parent.SkinContract)
 
 local PrefabLibrary = {}
 
@@ -64,7 +65,34 @@ local function makePart(
 	p.CanTouch = false
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
+	local skinKey = SkinContract.getSkinKey(name)
+	if skinKey then
+		p:SetAttribute("SkinKey", skinKey)
+	end
 	p.Parent = parent
+	return p
+end
+
+local function makePlaceholderFolder(model: Model): Folder
+	local existing = model:FindFirstChild(SkinContract.PLACEHOLDER_FOLDER)
+	if existing and existing:IsA("Folder") then
+		return existing
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = SkinContract.PLACEHOLDER_FOLDER
+	folder.Parent = model
+	return folder
+end
+
+local function makeAnchor(parent: Instance, name: string, size: Vector3, cf: CFrame, attrs: { [string]: any }?): Part
+	local p = makePart(parent, name, size, cf, Color3.fromRGB(90, 175, 225), Enum.Material.SmoothPlastic, false)
+	p.Transparency = 1
+	p.CanQuery = false
+	if attrs then
+		for k, v in attrs do
+			p:SetAttribute(k, v)
+		end
+	end
 	return p
 end
 
@@ -75,9 +103,17 @@ local function makeMarker(parent: Instance, name: string, size: Vector3, cf: CFr
 	return p
 end
 
-local function addCeilingLamp(model: Model, yPos: number, zPos: number, color: Color3, brightness: number)
+local function addCeilingLamp(
+	model: Model,
+	yPos: number,
+	zPos: number,
+	color: Color3,
+	brightness: number,
+	zoneRequired: boolean?
+)
+	local placeholder = makePlaceholderFolder(model)
 	makePart(
-		model,
+		placeholder,
 		"LampHousing",
 		Vector3.new(1.8, 0.28, 0.6),
 		CFrame.new(0, yPos, zPos),
@@ -86,7 +122,7 @@ local function addCeilingLamp(model: Model, yPos: number, zPos: number, color: C
 		false
 	)
 	local bulb = makePart(
-		model,
+		placeholder,
 		"LampBulb",
 		Vector3.new(1.3, 0.14, 0.36),
 		CFrame.new(0, yPos - 0.16, zPos),
@@ -101,6 +137,19 @@ local function addCeilingLamp(model: Model, yPos: number, zPos: number, color: C
 	light.Brightness = brightness
 	light.Shadows = false
 	light.Parent = bulb
+
+	makeAnchor(
+		model,
+		SkinContract.ANCHOR_PREFIXES.LIGHT .. "1",
+		Vector3.new(1.2, 0.4, 1.2),
+		CFrame.new(0, yPos - 0.2, zPos),
+		{
+			ZoneRequired = zoneRequired == true,
+			DefaultColor = color,
+			DefaultBrightness = brightness,
+			DefaultRange = 26,
+		}
+	)
 end
 
 -- Wall panel inside [-HALF, +HALF] with optional centered doorway of DOOR_W x DOOR_H.
@@ -210,7 +259,7 @@ local function buildHallPrefab(name: string, doorMask: number, isStartTile: bool
 	m.PrimaryPart = floor
 
 	-- Narrower corridor ceiling hub spanning [-HALL_HALF, +HALL_HALF]
-	makePart(
+	local hallCenterCeiling = makePart(
 		m,
 		"Ceiling",
 		Vector3.new(HALL_W, 1, HALL_W),
@@ -219,6 +268,7 @@ local function buildHallPrefab(name: string, doorMask: number, isStartTile: bool
 		Enum.Material.CorrodedMetal,
 		true
 	)
+	hallCenterCeiling:SetAttribute("SkinKey", "Ceiling_Hall_16x16")
 
 	-- Dedicated 1xWALL_Hx1 corner columns at ±(HALL_HALF - 0.5) guarantee 0 wall overlap in every mask configuration
 	local postOff = HALL_HALF - WALL_T / 2 -- 7.5
@@ -475,9 +525,10 @@ local function buildHallPrefab(name: string, doorMask: number, isStartTile: bool
 	handleSide(DoorResolver.S, openS)
 	handleSide(DoorResolver.W, openW)
 
-	-- Overhead industrial conduit & warm bunker ceiling light
+	-- Overhead industrial conduit & warm bunker ceiling light (PlaceholderArt so skins swap cleanly)
+	local placeholder = makePlaceholderFolder(m)
 	makePart(
-		m,
+		placeholder,
 		"ConduitStripe",
 		Vector3.new(0.25, 0.25, HALL_W - 2),
 		CFrame.new(0, WALL_H - 0.35, 0),
@@ -485,7 +536,7 @@ local function buildHallPrefab(name: string, doorMask: number, isStartTile: bool
 		Enum.Material.CorrodedMetal,
 		false
 	)
-	addCeilingLamp(m, WALL_H - 0.15, 0, LAMP_WARM, 0.78)
+	addCeilingLamp(m, WALL_H - 0.15, 0, LAMP_WARM, 0.78, isStartTile)
 
 	if isStartTile then
 		-- Base HallDeadEnd opens North (-Z): PlayerSpawn faces North (-Z) toward exit doorway
@@ -555,20 +606,21 @@ local function buildRoomPrefab(
 		CFrame.lookAt(Vector3.new(0, 3.5, -doorPlaneDist), Vector3.new(0, 3.5, 0))
 	)
 
-	-- Distinct room furnishings (kept clear of center ClueSystem floor probe [-4..+4] and doorway thresholds)
+	-- Distinct room placeholder architecture & sightline breaks (all under PlaceholderArt, CanCollide=false so skins swap cleanly)
+	local placeholder = makePlaceholderFolder(m)
 	if name == "Room_Mirror" then
 		local mirror = makePart(
-			m,
+			placeholder,
 			"CloudedMirror",
 			Vector3.new(8.4, 7.2, 0.35),
 			CFrame.new(0, 5.2, HALF - WALL_T - 0.35),
 			Color3.fromRGB(64, 72, 68),
 			Enum.Material.Glass,
-			true
+			false
 		)
-		mirror.Reflectance = 0.35
+		mirror.Reflectance = 0.42
 		makePart(
-			m,
+			placeholder,
 			"MirrorFrame",
 			Vector3.new(9.2, 7.8, 0.25),
 			CFrame.new(0, 5.2, HALF - WALL_T - 0.15),
@@ -577,27 +629,66 @@ local function buildRoomPrefab(
 			false
 		)
 		makePart(
-			m,
+			placeholder,
+			"VanityCounter",
+			Vector3.new(9.2, 2.6, 2.2),
+			CFrame.new(0, 1.3, HALF - WALL_T - 1.2),
+			WOOD,
+			Enum.Material.WoodPlanks,
+			false
+		)
+		makePart(
+			placeholder,
 			"BrokenChair",
 			Vector3.new(2.4, 2.2, 2.4),
 			CFrame.new(-10.5, 1.1, 7.5),
 			WOOD,
 			Enum.Material.Wood,
-			true
+			false
 		)
-		addCeilingLamp(m, WALL_H - 0.15, 2, Color3.fromRGB(190, 214, 198), 0.78)
+		-- Diagonal privacy screen breaking center sightline
+		makePart(
+			placeholder,
+			"PrivacyScreen",
+			Vector3.new(6.0, 7.0, 0.4),
+			CFrame.new(-4.8, 3.5, 1.5) * CFrame.Angles(0, 0.35, 0),
+			Color3.fromRGB(58, 44, 36),
+			Enum.Material.Fabric,
+			false
+		)
+		addCeilingLamp(m, WALL_H - 0.15, 2, Color3.fromRGB(190, 214, 198), 0.78, false)
 	elseif name == "Room_ModelSlot" then
 		makePart(
-			m,
+			placeholder,
 			"Pedestal",
-			Vector3.new(5.2, 2.0, 5.2),
+			Vector3.new(5.6, 2.0, 5.6),
 			CFrame.new(0, 1.0, 7.5),
 			Color3.fromRGB(58, 62, 60),
 			Enum.Material.Slate,
-			true
+			false
 		)
+		makePart(
+			placeholder,
+			"SpecimenRing",
+			Vector3.new(6.8, 0.35, 6.8),
+			CFrame.new(0, 0.18, 7.5),
+			Color3.fromRGB(148, 114, 58),
+			Enum.Material.Metal,
+			false
+		)
+		for _, cx in { -6.0, 6.0 } do
+			makePart(
+				placeholder,
+				"PlinthPillar",
+				Vector3.new(1.1, WALL_H, 1.1),
+				CFrame.new(cx, WALL_H / 2, 7.5),
+				CONCRETE,
+				Enum.Material.Concrete,
+				false
+			)
+		end
 		makeMarker(m, "ModelSlot", Vector3.new(2.5, 1, 2.5), CFrame.new(0, 2.2, 7.5))
-		addCeilingLamp(m, WALL_H - 0.15, 7.5, Color3.fromRGB(255, 184, 108), 0.9)
+		addCeilingLamp(m, WALL_H - 0.15, 7.5, Color3.fromRGB(255, 184, 108), 0.9, false)
 	elseif isExitRoom then
 		-- Exit marker on South interior face, LookVector (-Z) pointing INTO the room for ExitGate bulkhead & ExitLever_A/B
 		makeMarker(
@@ -606,30 +697,50 @@ local function buildRoomPrefab(
 			Vector3.new(4, 7, 1),
 			CFrame.lookAt(Vector3.new(0, 3.5, HALF - WALL_T - 0.6), Vector3.new(0, 3.5, 0))
 		)
-		-- Keep X in [-6, +6], Z >= 10 completely clear for ExitDoor BlastLeaf + ExitLever_A/B (±4.2, -2.2)
+		-- Industrial ribs & hazard runner framing the extraction bulkhead
 		makePart(
-			m,
+			placeholder,
 			"BulkheadConduitL",
 			Vector3.new(1.4, WALL_H - 1, 1.4),
 			CFrame.new(-13.8, (WALL_H - 1) / 2, 13.8),
 			DARK_STEEL,
 			Enum.Material.Metal,
-			true
+			false
 		)
 		makePart(
-			m,
+			placeholder,
 			"BulkheadConduitR",
 			Vector3.new(1.4, WALL_H - 1, 1.4),
 			CFrame.new(13.8, (WALL_H - 1) / 2, 13.8),
 			DARK_STEEL,
 			Enum.Material.Metal,
-			true
+			false
 		)
-		addCeilingLamp(m, WALL_H - 0.15, 4, Color3.fromRGB(246, 178, 92), 0.92)
-	elseif isSafeRoom then
-		-- Spacious 30x30 sanctuary keeps SafeRoomService ToadMakerBooth (X = -7.6..-10.1) completely comfortable
 		makePart(
-			m,
+			placeholder,
+			"HazardStrip",
+			Vector3.new(10.0, 0.08, 0.9),
+			CFrame.new(0, 0.04, 8.8),
+			Color3.fromRGB(214, 164, 48),
+			Enum.Material.SmoothPlastic,
+			false
+		)
+		for _, rz in { -4, 3 } do
+			makePart(
+				placeholder,
+				"AirlockRibTop",
+				Vector3.new(CELL - 2, 0.6, 0.9),
+				CFrame.new(0, WALL_H - 0.3, rz),
+				DARK_STEEL,
+				Enum.Material.CorrodedMetal,
+				false
+			)
+		end
+		addCeilingLamp(m, WALL_H - 0.15, 4, Color3.fromRGB(246, 178, 92), 0.92, true)
+	elseif isSafeRoom then
+		-- Spacious warm sanctuary with frog specimen jars shelf (keeps booth zone X=-7.6..-10.1 clear)
+		makePart(
+			placeholder,
 			"SanctuaryRunner",
 			Vector3.new(5.0, 0.08, 24),
 			CFrame.new(0, 0.04, 0),
@@ -637,19 +748,49 @@ local function buildRoomPrefab(
 			Enum.Material.Fabric,
 			false
 		)
-		addCeilingLamp(m, WALL_H - 0.15, 0, Color3.fromRGB(255, 204, 128), 1.2)
+		makePart(
+			placeholder,
+			"JarShelf",
+			Vector3.new(2.0, 6.2, 10.0),
+			CFrame.new(13.8, 3.1, 0),
+			WOOD,
+			Enum.Material.Wood,
+			false
+		)
+		for i = -1, 1 do
+			local jar = makePart(
+				placeholder,
+				"SpecimenJar_" .. (i + 2),
+				Vector3.new(1.1, 1.8, 1.1),
+				CFrame.new(13.4, 3.6, i * 3.0),
+				Color3.fromRGB(118, 186, 134),
+				Enum.Material.Glass,
+				false
+			)
+			jar.Transparency = 0.45
+		end
+		addCeilingLamp(m, WALL_H - 0.15, 0, Color3.fromRGB(255, 204, 128), 1.2, true)
 	elseif name == "Room_Generator" then
 		makePart(
-			m,
+			placeholder,
 			"GeneratorUnit",
 			Vector3.new(4.2, 4.0, 8.6),
 			CFrame.new(10.8, 2.0, 2),
 			RUST,
 			Enum.Material.CorrodedMetal,
-			true
+			false
 		)
 		makePart(
-			m,
+			placeholder,
+			"GeneratorUnit2",
+			Vector3.new(3.6, 3.6, 6.4),
+			CFrame.new(-10.8, 1.8, 5.5),
+			RUST,
+			Enum.Material.CorrodedMetal,
+			false
+		)
+		makePart(
+			placeholder,
 			"GaugePanel",
 			Vector3.new(0.25, 1.4, 2.4),
 			CFrame.new(8.6, 2.7, 2),
@@ -657,10 +798,19 @@ local function buildRoomPrefab(
 			Enum.Material.Neon,
 			false
 		)
-		addCeilingLamp(m, WALL_H - 0.15, 0, LAMP_WARM, 0.85)
+		makePart(
+			placeholder,
+			"OverheadPipe",
+			Vector3.new(CELL - 3, 0.7, 0.7),
+			CFrame.new(0, WALL_H - 1.2, 2.0),
+			DARK_STEEL,
+			Enum.Material.CorrodedMetal,
+			false
+		)
+		addCeilingLamp(m, WALL_H - 0.15, 0, LAMP_WARM, 0.85, false)
 	elseif name == "Room_Flooded" then
 		local water = makePart(
-			m,
+			placeholder,
 			"StandingWater",
 			Vector3.new(CELL - 2.4, 0.18, CELL - 2.4),
 			CFrame.new(0, 0.09, 0),
@@ -669,27 +819,163 @@ local function buildRoomPrefab(
 			false
 		)
 		water.Transparency = 0.35
-		addCeilingLamp(m, WALL_H - 0.15, 0, Color3.fromRGB(122, 224, 192), 0.78)
+		-- Raised grating catwalk down the center over the flooded floor
+		makePart(
+			placeholder,
+			"CatwalkDeck",
+			Vector3.new(6.4, 0.22, CELL - 4.0),
+			CFrame.new(0, 0.28, 0),
+			DARK_STEEL,
+			Enum.Material.DiamondPlate,
+			false
+		)
+		for _, sx in { -3.1, 3.1 } do
+			makePart(
+				placeholder,
+				"CatwalkRail",
+				Vector3.new(0.18, 0.18, CELL - 4.0),
+				CFrame.new(sx, 3.1, 0),
+				RUST,
+				Enum.Material.Metal,
+				false
+			)
+		end
+		addCeilingLamp(m, WALL_H - 0.15, 0, Color3.fromRGB(122, 224, 192), 0.78, false)
+	elseif name == "Room_Study" then
+		makePart(
+			placeholder,
+			"StudyRug",
+			Vector3.new(12.0, 0.06, 14.0),
+			CFrame.new(0, 0.03, 2.0),
+			Color3.fromRGB(68, 34, 34),
+			Enum.Material.Fabric,
+			false
+		)
+		makePart(
+			placeholder,
+			"BookcaseW",
+			Vector3.new(1.8, 7.6, 10.0),
+			CFrame.new(-13.8, 3.8, 5.0),
+			WOOD,
+			Enum.Material.Wood,
+			false
+		)
+		makePart(
+			placeholder,
+			"BookcaseE",
+			Vector3.new(1.8, 7.6, 8.0),
+			CFrame.new(13.8, 3.8, 6.0),
+			WOOD,
+			Enum.Material.Wood,
+			false
+		)
+		addCeilingLamp(m, WALL_H - 0.15, 0, Color3.fromRGB(252, 198, 126), 0.84, false)
+	elseif name == "Room_Archive" then
+		for _, ax in { -10.5, 10.5 } do
+			for _, az in { 0.0, 7.5 } do
+				makePart(
+					placeholder,
+					"FilingCabinet",
+					Vector3.new(4.2, 6.2, 2.2),
+					CFrame.new(ax, 3.1, az),
+					Color3.fromRGB(66, 72, 68),
+					Enum.Material.Metal,
+					false
+				)
+			end
+		end
+		addCeilingLamp(m, WALL_H - 0.15, 0, Color3.fromRGB(224, 214, 178), 0.80, false)
 	else
 		makePart(
-			m,
+			placeholder,
 			"SupplyCrate",
 			Vector3.new(2.8, 2.4, 2.8),
 			CFrame.new(11.2, 1.2, 8.5),
 			WOOD,
 			Enum.Material.WoodPlanks,
-			true
+			false
 		)
 		makePart(
-			m,
+			placeholder,
+			"SupplyCrate2",
+			Vector3.new(2.4, 2.0, 2.4),
+			CFrame.new(11.2, 3.4, 8.5),
+			WOOD,
+			Enum.Material.WoodPlanks,
+			false
+		)
+		makePart(
+			placeholder,
 			"ShelfBacking",
 			Vector3.new(6.2, 6.8, 1.4),
 			CFrame.new(-11.2, 3.4, 4.5),
 			WOOD,
 			Enum.Material.Wood,
-			true
+			false
 		)
-		addCeilingLamp(m, WALL_H - 0.15, 0, LAMP_WARM, 0.82)
+		-- Interior sightline column offset from center
+		makePart(
+			placeholder,
+			"SupportColumn",
+			Vector3.new(1.4, WALL_H, 1.4),
+			CFrame.new(-5.8, WALL_H / 2, 5.8),
+			CONCRETE,
+			Enum.Material.Concrete,
+			false
+		)
+		addCeilingLamp(m, WALL_H - 0.15, 0, LAMP_WARM, 0.82, false)
+	end
+
+	-- Standardized skeleton anchors (clear of doorways, ExitGate lever zone, and SafeRoom booth)
+	if not isSafeRoom then
+		makeAnchor(
+			m,
+			SkinContract.ANCHOR_PREFIXES.PROP .. "1",
+			Vector3.new(4, 1, 3),
+			CFrame.lookAt(Vector3.new(-11.0, 0.5, -5.0), Vector3.new(0, 0.5, -5.0)),
+			{ FootprintSize = Vector3.new(4, 6, 3), SlotType = "Wall" }
+		)
+		makeAnchor(
+			m,
+			SkinContract.ANCHOR_PREFIXES.PROP .. "2",
+			Vector3.new(4, 1, 3),
+			CFrame.lookAt(Vector3.new(11.0, 0.5, 4.0), Vector3.new(0, 0.5, 4.0)),
+			{ FootprintSize = Vector3.new(4, 6, 3), SlotType = "Wall" }
+		)
+		local lootTier = if name == "Room_Mirror" or name == "Room_ModelSlot"
+			then "High"
+			elseif name == "Room_Generator" or name == "Room_Flooded" then "Med"
+			else "Low"
+		makeAnchor(
+			m,
+			SkinContract.ANCHOR_PREFIXES.LOOT .. "1",
+			Vector3.new(2, 1, 2),
+			CFrame.new(if isExitRoom then Vector3.new(-10.5, 0.5, 4.0) else Vector3.new(0, 0.5, 2.0)),
+			{ Tier = lootTier }
+		)
+		if name == "Room_Storage" or name == "Room_Archive" or name == "Room_Mirror" then
+			makeAnchor(
+				m,
+				SkinContract.ANCHOR_PREFIXES.LOOT .. "2",
+				Vector3.new(2, 1, 2),
+				CFrame.new(9.0, 0.5, -7.5),
+				{ Tier = "Med" }
+			)
+		end
+		-- Varied hiding spot types matching TARDES design doc (Closet, Desk, Toilet, WallCrack)
+		local hideType = if name == "Room_Study"
+			then "Desk"
+			elseif name == "Room_Flooded" then "Toilet"
+			elseif name == "Room_Archive" or name == "Room_Mirror" then "WallCrack"
+			else "Closet"
+		local hidePos = if isExitRoom then Vector3.new(-11.5, 0.5, -8.0) else Vector3.new(11.2, 0.5, -10.5)
+		makeAnchor(
+			m,
+			SkinContract.ANCHOR_PREFIXES.HIDING .. "1",
+			Vector3.new(3.5, 6.5, 3.0),
+			CFrame.lookAt(hidePos, Vector3.new(0, 0.5, hidePos.Z)),
+			{ HideType = hideType }
+		)
 	end
 
 	-- Scripted ScareSpawn strictly inside non-Safe room interiors (never in hallways or SafeRoom)
@@ -842,6 +1128,61 @@ function PrefabLibrary.ensurePrefabs(rebuildAll: boolean?): Folder
 		end)
 	end
 
+	PrefabValidator.validateAll(folder)
+	return folder
+end
+
+-- Safely upgrades any missing or pre-v3 prefab (missing PlaceholderArt / v3 anchors)
+-- while leaving already-compliant or Creative-replaced prefabs untouched.
+function PrefabLibrary.ensureUpToDate(): Folder
+	local existing = ServerStorage:FindFirstChild("BunkerPrefabs")
+	local folder: Folder
+	if existing and existing:IsA("Folder") then
+		folder = existing
+	else
+		local created = Instance.new("Folder")
+		created.Name = "BunkerPrefabs"
+		created.Parent = ServerStorage
+		folder = created
+	end
+
+	local upgraded = 0
+	local function checkAndUpgrade(name: string, factory: () -> Model)
+		local current = folder:FindFirstChild(name)
+		local needsBuild = current == nil or not current:IsA("Model")
+		if not needsBuild and current and current:IsA("Model") then
+			local errs = PrefabValidator.validateAnchorsAndSkin(current)
+			local hasPlaceholder = current:FindFirstChild(SkinContract.PLACEHOLDER_FOLDER) ~= nil
+			local hasLightAnchor = current:FindFirstChild(SkinContract.ANCHOR_PREFIXES.LIGHT .. "1") ~= nil
+			if #errs > 0 or not hasPlaceholder or not hasLightAnchor then
+				needsBuild = true
+			end
+		end
+		if needsBuild then
+			if current then
+				current:Destroy()
+			end
+			local m = factory()
+			m.Name = name
+			m.Parent = folder
+			upgraded += 1
+		end
+	end
+
+	for _, spec in PrefabLibrary.HALL_SPECS do
+		checkAndUpgrade(spec.name, function()
+			return buildHallPrefab(spec.name, spec.mask, spec.isStart, spec.monsterSpawn)
+		end)
+	end
+	for _, spec in PrefabLibrary.ROOM_SPECS do
+		checkAndUpgrade(spec.name, function()
+			return buildRoomPrefab(spec.name, spec.wall, spec.wallMat, spec.floor, spec.floorMat)
+		end)
+	end
+
+	if upgraded > 0 then
+		print(string.format("[PrefabLibrary] Upgraded %d prefab(s) to v3 skeleton contract.", upgraded))
+	end
 	PrefabValidator.validateAll(folder)
 	return folder
 end

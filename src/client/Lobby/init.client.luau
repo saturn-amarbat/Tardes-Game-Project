@@ -197,6 +197,37 @@ end
 
 buildPersistentHud()
 
+local function cleanupLobbyUi()
+	promptConn:Disconnect()
+	ShopGuiController.destroy()
+	QueueHudController.destroy()
+	LobbyAmbience.stop()
+	LobbyFrogController.stop()
+	for _, guiName in { "LobbyHUD", "FrogGreetingUI", "QueueHud", "ShopGui" } do
+		local g = playerGui:FindFirstChild(guiName)
+		if g then
+			g:Destroy()
+		end
+	end
+	Lighting.FogEnd = 100000
+end
+
+local cleanedUp = false
+local function runCleanupOnce()
+	if cleanedUp then
+		return
+	end
+	cleanedUp = true
+	cleanupLobbyUi()
+end
+
+-- Safety fallback: if InGame becomes true via teleport/debug without EnterGame remote, tear down lobby UI cleanly
+player:GetAttributeChangedSignal("InGame"):Connect(function()
+	if player:GetAttribute("InGame") == true then
+		runCleanupOnce()
+	end
+end)
+
 local enterGameEv = remotes:WaitForChild("EnterGame", 10)
 if enterGameEv and enterGameEv:IsA("RemoteEvent") then
 	local transitioning = false
@@ -205,7 +236,6 @@ if enterGameEv and enterGameEv:IsA("RemoteEvent") then
 			return
 		end
 		transitioning = true
-		promptConn:Disconnect()
 
 		-- Smooth black transition curtain into the actual game
 		local veilGui = Instance.new("ScreenGui")
@@ -238,15 +268,7 @@ if enterGameEv and enterGameEv:IsA("RemoteEvent") then
 		TweenService:Create(statusTxt, TweenInfo.new(0.45), { TextTransparency = 0 }):Play()
 		task.wait(0.5)
 
-		ShopGuiController.destroy()
-		QueueHudController.destroy()
-		LobbyAmbience.stop()
-		LobbyFrogController.stop()
-		local lobbyHud = playerGui:FindFirstChild("LobbyHUD")
-		if lobbyHud then
-			lobbyHud:Destroy()
-		end
-		Lighting.FogEnd = 100000
+		runCleanupOnce()
 
 		local waitStart = os.clock()
 		while player:GetAttribute("GameTeleportComplete") ~= true and os.clock() - waitStart < 3.0 do

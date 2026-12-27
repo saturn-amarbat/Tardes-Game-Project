@@ -16,6 +16,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local SoundEventBus = require(script.Parent.SoundEventBus)
+
 local FlashlightReplicator = {}
 
 function FlashlightReplicator.init()
@@ -45,6 +47,10 @@ function FlashlightReplicator.init()
 
 	(toggleState :: RemoteEvent).OnServerEvent:Connect(function(sender: Player, isOn: boolean)
 		sender:SetAttribute("FlashlightOn", isOn == true)
+		local hrp = sender.Character and sender.Character:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:IsA("BasePart") then
+			SoundEventBus.emit(hrp.Position, SoundEventBus.LOUDNESS.FLASHLIGHT_CLICK, "flashlight_click", sender)
+		end
 		-- Broadcast to every player except the sender.
 		for _, other in ipairs(Players:GetPlayers()) do
 			if other ~= sender then

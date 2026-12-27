@@ -30,6 +30,13 @@ local Config = table.freeze({
 	NAVMESH_POLL_INTERVAL = 0.25,
 	NAVMESH_POLL_TIMEOUT = 5.0,
 
+	-- Feature gate (flipped true for BunkerGrid v3 live playtest on feat/bunker-grid-v2)
+	USE_BUNKER_GRID = true,
+	DEFAULT_THEME = "Bunker",
+	DEFAULT_MONSTER_SKIN = "Default",
+	MAX_GEN_ATTEMPTS = 25,
+	SOUND_HOP_FALLOFF = 0.72,
+
 	-- Topology & chase loop constraints
 	MIN_RESERVED_ALCOVES = 2,
 	MIN_CHASE_LOOPS = 1,

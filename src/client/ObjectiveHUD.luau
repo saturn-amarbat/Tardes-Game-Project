@@ -333,7 +333,7 @@ flashLabel.Text = ""
 flashLabel.TextTransparency = 1
 flashLabel.Parent = gui
 
-local function showBunkerArrivalTitle()
+local function showBunkerArrivalTitle(stage: number?)
 	local old = gui:FindFirstChild("ZoneTitle")
 	if old then
 		old:Destroy()
@@ -344,7 +344,9 @@ local function showBunkerArrivalTitle()
 	title.Position = UDim2.fromScale(0.5, 0.14)
 	title.Size = UDim2.new(0.8, 0, 0, 50)
 	title.BackgroundTransparency = 1
-	title.Text = "THE LOWER GALLERIES"
+	title.Text = if typeof(stage) == "number" and stage >= 2
+		then string.format("STAGE %d — DEEPER GALLERIES", stage)
+		else "THE LOWER GALLERIES"
 	title.Font = Typography.Fonts.Calligraphy
 	title.TextSize = 36
 	title.TextColor3 = Typography.Colors.ParchmentGold
@@ -398,9 +400,20 @@ local function init()
 		card.Visible = underground and not waiting and phase == "Active"
 		reticle.Visible = card.Visible and not cluePanel.Visible
 
+		local gensReq = matchRemotes:GetAttribute("GeneratorsRequired")
+		local gensDone = matchRemotes:GetAttribute("GeneratorsDone")
+		local needGens = typeof(gensReq) == "number"
+			and gensReq > 0
+			and (if typeof(gensDone) == "number" then gensDone else 0) < gensReq
+
 		instruction.Text = if matchRemotes:GetAttribute("ExitOpen")
 			then "Reach the extraction bulkhead"
 			elseif matchRemotes:GetAttribute("ObjectivesComplete") then "Operate the exit levers"
+			elseif needGens then string.format(
+				"Crank generators (%d/%d) & collect supplies",
+				(if typeof(gensDone) == "number" then gensDone else 0),
+				gensReq :: number
+			)
 			else "Search the galleries for supplies"
 		if phase == "Escaped" or phase == "Wiped" then
 			flashLabel.Font = Typography.Fonts.Calligraphy
@@ -437,7 +450,8 @@ local function init()
 	player:GetAttributeChangedSignal("DungeonEntered"):Connect(function()
 		local nowUnderground = player:GetAttribute("DungeonEntered") == true
 		if nowUnderground and not wasUnderground and player:GetAttribute("SittingOut") ~= true then
-			showBunkerArrivalTitle()
+			local stageAttr = matchRemotes:GetAttribute("Stage")
+			showBunkerArrivalTitle(if typeof(stageAttr) == "number" then stageAttr else nil)
 		end
 		wasUnderground = nowUnderground
 		refreshProgress()

@@ -76,7 +76,7 @@ function HorrorFeedback.init()
 	local _, gradRight = makeEdgeStrip(container, "EdgeRight", UDim2.fromScale(0.18, 1), UDim2.fromScale(0.82, 0), 180)
 	local gradients = { gradTop, gradBot, gradLeft, gradRight }
 
-	-- Safe room sanctuary pill badge (top-centre)
+	-- Safe room sanctuary / hiding status pill badge (top-centre)
 	local safeBadge = Instance.new("TextLabel")
 	safeBadge.Name = "SanctuaryBadge"
 	safeBadge.AnchorPoint = Vector2.new(0.5, 0)
@@ -112,15 +112,35 @@ function HorrorFeedback.init()
 	terrorGrade.TintColor = Color3.new(1, 1, 1)
 	terrorGrade.Parent = Lighting
 
-	player:GetAttributeChangedSignal("InSafeRoom"):Connect(function()
-		local inside = player:GetAttribute("InSafeRoom") == true and player:GetAttribute("DungeonEntered") == true
-		local info = TweenInfo.new(0.45)
+	local function refreshStatusBadge()
+		local inDungeon = player:GetAttribute("DungeonEntered") == true
+		local inSafe = inDungeon and player:GetAttribute("InSafeRoom") == true
+		local hiding = inDungeon and player:GetAttribute("IsHiding") == true
+		local witnessed = hiding and player:GetAttribute("HidingWitnessed") == true
+		local info = TweenInfo.new(0.35)
+
+		if hiding then
+			safeBadge.Text = if witnessed then "Spotted — Exit Locker!" else "Hidden — Stay Quiet"
+			safeBadge.BackgroundColor3 = if witnessed then Color3.fromRGB(68, 20, 20) else Color3.fromRGB(18, 26, 30)
+			safeStroke.Color = if witnessed then Color3.fromRGB(216, 78, 72) else Color3.fromRGB(118, 164, 184)
+		else
+			safeBadge.Text = "Toad-Maker Sanctuary"
+			safeBadge.BackgroundColor3 = Color3.fromRGB(24, 42, 32)
+			safeStroke.Color = Color3.fromRGB(110, 168, 120)
+		end
+
+		local show = inSafe or hiding
 		TweenService:Create(safeBadge, info, {
-			BackgroundTransparency = if inside then 0.25 else 1,
-			TextTransparency = if inside then 0 else 1,
+			BackgroundTransparency = if show then 0.22 else 1,
+			TextTransparency = if show then 0 else 1,
 		}):Play()
-		TweenService:Create(safeStroke, info, { Transparency = if inside then 0.35 else 1 }):Play()
-	end)
+		TweenService:Create(safeStroke, info, { Transparency = if show then 0.32 else 1 }):Play()
+	end
+
+	player:GetAttributeChangedSignal("InSafeRoom"):Connect(refreshStatusBadge)
+	player:GetAttributeChangedSignal("IsHiding"):Connect(refreshStatusBadge)
+	player:GetAttributeChangedSignal("HidingWitnessed"):Connect(refreshStatusBadge)
+	player:GetAttributeChangedSignal("DungeonEntered"):Connect(refreshStatusBadge)
 
 	local beatPhase = 0
 	local smoothTension = 0
@@ -137,12 +157,15 @@ function HorrorFeedback.init()
 		local stalkerDist = math.huge
 
 		if inDungeon and not sittingOut and not inSafe and hrp and hrp:IsA("BasePart") then
+			local hidingNow = player:GetAttribute("IsHiding") == true
+			local witnessedNow = hidingNow and player:GetAttribute("HidingWitnessed") == true
 			local npcs = Workspace:FindFirstChild("NPCs")
 			local stalker = npcs and npcs:FindFirstChild("MainNPC_Stalker")
 			if stalker and stalker:IsA("Model") then
 				stalkerDist = (hrp.Position - stalker:GetPivot().Position).Magnitude
 				if stalkerDist < DREAD_START_RANGE then
-					targetTension = math.clamp((DREAD_START_RANGE - stalkerDist) / (DREAD_START_RANGE - 8), 0, 1)
+					local raw = math.clamp((DREAD_START_RANGE - stalkerDist) / (DREAD_START_RANGE - 8), 0, 1)
+					targetTension = if hidingNow and not witnessedNow then raw * 0.55 else raw
 				end
 			end
 			if hum and hum.MaxHealth > 0 then
@@ -178,8 +201,9 @@ function HorrorFeedback.init()
 		terrorGrade.TintColor = Color3.new(1, 1 - tintLerp * 0.6, 1 - tintLerp)
 
 		-- Gentle chase tremor via Humanoid.CameraOffset (never fights camera scripts)
+		local safelyHidden = player:GetAttribute("IsHiding") == true and player:GetAttribute("HidingWitnessed") ~= true
 		if hum and hum.Health > 0 then
-			if stalkerDist < CHASE_SHAKE_RANGE and not sittingOut and not inSafe then
+			if stalkerDist < CHASE_SHAKE_RANGE and not sittingOut and not inSafe and not safelyHidden then
 				local shakeAmt = ((CHASE_SHAKE_RANGE - stalkerDist) / CHASE_SHAKE_RANGE) * 0.065
 				hum.CameraOffset = Vector3.new((math.random() - 0.5) * shakeAmt, (math.random() - 0.5) * shakeAmt, 0)
 			elseif hum.CameraOffset.Magnitude > 0.001 then

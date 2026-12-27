@@ -176,6 +176,9 @@ local function spawnRoomInstance(room: Model, npcFolder: Folder, flickerRemote: 
 
 		local npcPos = npc:GetPivot().Position
 		for _, player in ipairs(Players:GetPlayers()) do
+			if player:GetAttribute("IsHiding") == true or player:GetAttribute("InSafeRoom") == true then
+				continue
+			end
 			local char = player.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if hrp and (hrp.Position - npcPos).Magnitude < 6 then
@@ -236,12 +239,23 @@ local function spawnStalker(room: Model, npcFolder: Folder, allRooms: { Model },
 	stalker.Parent = npcFolder
 
 	local humanoid = stalker:FindFirstChildOfClass("Humanoid")
-	-- Keep server physics ownership so clients never freeze or rubber-band the monster
+	local rootPart = stalker.PrimaryPart or stalker:FindFirstChild("HumanoidRootPart")
+	-- Harden fragile rigs & keep server physics ownership so clients never freeze or rubber-band the monster
+	if humanoid and not humanoid:FindFirstChildOfClass("Animator") then
+		local animator = Instance.new("Animator")
+		animator.Parent = humanoid
+	end
 	for _, desc in stalker:GetDescendants() do
-		if desc:IsA("BasePart") and not desc.Anchored then
-			pcall(function()
-				desc:SetNetworkOwner(nil)
-			end)
+		if desc:IsA("BasePart") then
+			if desc ~= rootPart then
+				desc.CanCollide = false
+				desc.Massless = true
+			end
+			if not desc.Anchored then
+				pcall(function()
+					desc:SetNetworkOwner(nil)
+				end)
+			end
 		end
 	end
 
@@ -265,8 +279,8 @@ local function spawnStalker(room: Model, npcFolder: Folder, allRooms: { Model },
 	local lastFlicker: { [Player]: number } = {}
 
 	local path = PathfindingService:CreatePath({
-		AgentRadius = 1.6,
-		AgentHeight = 5.5,
+		AgentRadius = 2.0,
+		AgentHeight = 7.0,
 		AgentCanJump = false,
 		WaypointSpacing = 4,
 	})
@@ -296,6 +310,9 @@ local function spawnStalker(room: Model, npcFolder: Folder, allRooms: { Model },
 		local now = os.clock()
 
 		for _, player in ipairs(Players:GetPlayers()) do
+			if player:GetAttribute("IsHiding") == true or player:GetAttribute("InSafeRoom") == true then
+				continue
+			end
 			local char = player.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if
@@ -303,6 +320,7 @@ local function spawnStalker(room: Model, npcFolder: Folder, allRooms: { Model },
 				and player:GetAttribute("DungeonEntered")
 				and not player:GetAttribute("SittingOut")
 				and not player:GetAttribute("InSafeRoom")
+				and not (player:GetAttribute("IsHiding") == true and player:GetAttribute("HidingWitnessed") ~= true)
 			then
 				local d = (hrp.Position - stalkerPos).Magnitude
 				local lightOn = player:GetAttribute("FlashlightOn") == true

@@ -263,7 +263,7 @@ function FlashlightController.setLights(state: boolean, showBeam: boolean?)
 end
 
 function FlashlightController.setFlashlightState(state: boolean)
-	local targetState = battery > 0 and state
+	local targetState = battery > 0 and state and player:GetAttribute("IsHiding") ~= true
 	if targetState == isOn then
 		return
 	end
@@ -364,6 +364,12 @@ function FlashlightController.init()
 		end
 		if input.KeyCode == CONFIG.ToggleKey or input.KeyCode == CONFIG.GamepadToggleKey then
 			FlashlightController.toggle()
+		end
+	end)
+
+	player:GetAttributeChangedSignal("IsHiding"):Connect(function()
+		if player:GetAttribute("IsHiding") == true and isOn then
+			FlashlightController.setFlashlightState(false)
 		end
 	end)
 

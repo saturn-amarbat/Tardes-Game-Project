@@ -3,6 +3,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 local InteractionRouter = require(script.Parent.InteractionRouter)
+local SoundEventBus = require(script.Parent.SoundEventBus)
 
 local ExitGate = {}
 
@@ -273,6 +274,12 @@ function ExitGate.install(
 		remotes:SetAttribute("ExitOpen", true)
 		local doorEvent = remotes:FindFirstChild("DoorUnlocked") :: RemoteEvent
 		doorEvent:FireAllClients("ExitDoor")
+		SoundEventBus.emit(
+			exit.Position,
+			SoundEventBus.LOUDNESS.EXIT_LEVER,
+			"exit_bulkhead_open",
+			holders[1] or holders[2]
+		)
 		extract.Enabled = true
 	end
 	for index, name in { "ExitLever_A", "ExitLever_B" } do
@@ -351,6 +358,7 @@ function ExitGate.install(
 						return
 					end
 					holders[index] = player
+					SoundEventBus.emit(lever.Position, SoundEventBus.LOUDNESS.EXIT_LEVER, "exit_lever_hold", player)
 					update()
 				end,
 				onTriggered = function(player: Player)

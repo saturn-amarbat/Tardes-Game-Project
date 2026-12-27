@@ -136,7 +136,8 @@ function SprintController.init()
 		end
 
 		local moving = humanoid.MoveDirection.Magnitude > 0.1
-		local canSprint = inDungeon and not exhausted and stamina > 1
+		local hiding = player:GetAttribute("IsHiding") == true
+		local canSprint = inDungeon and not exhausted and not hiding and stamina > 1
 		local activeSprint = wantSprint and moving and canSprint
 
 		if activeSprint then

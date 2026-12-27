@@ -45,7 +45,7 @@ local function findWall(room: Model, entrance: BasePart): CFrame?
 		end
 		for _, side in { -1, 1 } do
 			local direction = entrance.CFrame.RightVector * side
-			local hit = Workspace:Raycast(floor.Position + Vector3.yAxis * 3, direction * 14, ray)
+			local hit = Workspace:Raycast(floor.Position + Vector3.yAxis * 3, direction * 17, ray)
 			if not hit or hit.Distance < 4.1 or math.abs(hit.Normal.Y) > 0.05 or hit.Normal:Dot(direction) > -0.95 then
 				continue
 			end
@@ -134,6 +134,7 @@ local function buildBench(folder: Folder, frame: CFrame)
 	lamp.Range = 10
 	lamp.Angle = 125
 	lamp.Color = amber
+	lamp.Shadows = false
 	lamp.Parent = lens
 
 	sign(folder, frame * CFrame.new(0, 3.88, -0.14), 2.55, "LIFT MAINTENANCE")
@@ -143,8 +144,9 @@ function MaintenanceBay.install(room: Model?, hasNextRoom: boolean)
 	if not room or room:GetAttribute("SurveyDressing") == false or room:FindFirstChild("MaintenanceBay") then
 		return
 	end
-	local entrance, exit = room:FindFirstChild("Entrance"), room:FindFirstChild("Exit")
-	if not entrance or not entrance:IsA("BasePart") or not exit or not exit:IsA("BasePart") then
+	local entrance = room:FindFirstChild("Entrance")
+	local exit = room:FindFirstChild("Exit")
+	if not entrance or not entrance:IsA("BasePart") then
 		return
 	end
 	local frame = findWall(room, entrance)
@@ -156,8 +158,8 @@ function MaintenanceBay.install(room: Model?, hasNextRoom: boolean)
 	folder.Name = "MaintenanceBay"
 	buildBench(folder, frame)
 
-	-- Follow the wall toward the actual exit. Keep the run inside the tested bay.
-	local side = if frame:PointToObjectSpace(exit.Position).X < 0 then -1 else 1
+	-- Follow the wall toward the actual exit (or default +X inside single-door BunkerGrid rooms).
+	local side = if exit and exit:IsA("BasePart") and frame:PointToObjectSpace(exit.Position).X < 0 then -1 else 1
 	Instruments.part(
 		folder,
 		"Conduit rise",
@@ -174,10 +176,12 @@ function MaintenanceBay.install(room: Model?, hasNextRoom: boolean)
 		brass,
 		metal
 	)
-	local exitSign = exit.CFrame
-		* CFrame.new(0, exit.Size.Y / 2 - 0.48, exit.Size.Z / 2 + 0.07)
-		* CFrame.Angles(0, math.pi, 0)
-	sign(folder, exitSign, math.min(3.2, exit.Size.X), if hasNextRoom then "LOWER GALLERIES" else "EXTRACTION")
+	if exit and exit:IsA("BasePart") then
+		local exitSign = exit.CFrame
+			* CFrame.new(0, exit.Size.Y / 2 - 0.48, exit.Size.Z / 2 + 0.07)
+			* CFrame.Angles(0, math.pi, 0)
+		sign(folder, exitSign, math.min(3.2, exit.Size.X), if hasNextRoom then "LOWER GALLERIES" else "EXTRACTION")
+	end
 	folder.Parent = room
 end
 

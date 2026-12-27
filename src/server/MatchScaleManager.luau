@@ -209,6 +209,17 @@ function MatchScaleManager.init(buildRooms: () -> { Model })
 		gate = ExitGate.install(rooms[#rooms], state, eligible, survivors, function()
 			finish("Escaped")
 		end)
+		local function tryArmGate()
+			local gReq = state:GetAttribute("GeneratorsRequired")
+			local gDone = state:GetAttribute("GeneratorsDone")
+			local gensOk = (typeof(gReq) ~= "number" or gReq <= 0) or (typeof(gDone) == "number" and gDone >= gReq)
+			if keys == keyTotal and fuses == fuseTotal and gensOk and gate then
+				gate.arm()
+			end
+		end
+		local genConn: RBXScriptConnection? = state:GetAttributeChangedSignal("GeneratorsDone"):Connect(function()
+			tryArmGate()
+		end)
 		claims = ObjectivePickups.spawn(rooms, keyTotal, fuseTotal, collect, eligible, function(kind)
 			if kind == "Key" then
 				keys += 1
@@ -216,10 +227,20 @@ function MatchScaleManager.init(buildRooms: () -> { Model })
 				fuses += 1
 			end
 			publish()
-			if keys == keyTotal and fuses == fuseTotal and gate then
-				gate.arm()
-			end
+			tryArmGate()
 		end)
+		if claims then
+			local baseClaims = claims
+			claims = {
+				Disconnect = function(self)
+					if genConn then
+						genConn:Disconnect()
+						genConn = nil
+					end
+					baseClaims:Disconnect(self)
+				end,
+			}
+		end
 	end
 	local function watch(p: Player)
 		p:SetAttribute("SittingOut", phase ~= "Preparing" and phase ~= "Forest" and not members[p])

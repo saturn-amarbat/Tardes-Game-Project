@@ -53,6 +53,35 @@ Verified Checkpoints 1–4 grid prefabs live in `ServerStorage/BunkerPrefabs` (s
   - **5 Hallways:** `HallDeadEnd` (`N`, `PlayerSpawn` on start tile only), `HallCorner` (`N+E`), `HallStraight` (`N+S`, `MonsterSpawn`), `HallT` (`N+E+W`, `MonsterSpawn`), `HallCross` (`N+E+S+W`, `MonsterSpawn`); hallways never contain `ScareSpawn`.
   - **10 Active Single-Door Rooms (North `-Z` opening):** `Room_Mirror` (retains abandoned chair/table/mirror atmosphere), `Room_ModelSlot` (`ModelSlot` marker), `Room_Exit` (`Exit` marker `-Z` facing into room + clear lever zone), `Room_Safe` (`SafeRoom = true`, `SurveyDressing = false`, no `ScareSpawn`), `Room_Storage`, `Room_Fuse`, `Room_Flooded`, `Room_Study`, `Room_Generator`, `Room_Archive`. Non-safe rooms each contain interior `ScareSpawn`.
 
+### 2C. Frozen Greybox Skeleton & Skin-Swap Contract (`SkinContract.luau` v1.0.0)
+Before authoring room or monster art kits, lock these dimensions and exact names (`ServerStorage/ThemeSkins/<ThemeId>/` and `ServerStorage/MonsterSkins/<SkinId>/`):
+- **Locked Grid:** `CELL = 32`, `WALL_H = 12`, `WALL_T = 1`, `DOOR_W = 8`, `DOOR_H = 9`, `HALL_W = 16`. Never resize modules or move doorway openings.
+- **Collision & Lighting Rules:** Skeleton parts own **all** collision. `RoomSkinApplier` / `MonsterSkinApplier` force `CanCollide = false`, `CanQuery = false`, `CanTouch = false` on cloned art (and `Massless = true`, `Anchored = false` welded via `WeldConstraint` on monster skins) and `Shadows = false` on all static lights (single-shadow rule for player's `CoreSpotLight`).
+- **Art Kit Lookup Order (`ServerStorage/ThemeSkins/<ThemeId>/`, e.g. `Bunker`, `Sanatorium`, `Manor`):**
+  1. Room override: `<PrefabName>_<PartName>`
+  2. Exact structural part name: `Floor`, `Ceiling`, `Wall_North_L/R/Lintel`, `Wall_South`, `Wall_East`, `Wall_West`, `Post_NW/NE/SW/SE`, `Wall_{N|E|S|W}_Closed`, `Wall_{N|E|S|W}_Door_{L|R|Lintel}`, `Arm{N|E|S|W}_{Ceiling|WallL|WallR|WallN|WallS}`
+  3. Reusable `SkinKey` attribute (smallest kit for Creative Lead): `Floor_32`, `Ceiling_32`, `Ceiling_Hall_16x16`, `Ceiling_Hall_16x8`, `Hall_Post`, `Wall_Solid_32`, `Wall_Door_32_L`, `Wall_Door_32_R`, `Wall_Door_32_Lintel`, `Wall_Solid_14`, `Wall_Door_14_L`, `Wall_Door_14_R`, `Wall_Door_14_Lintel`, `Wall_Hall_Arm_8`
+- **Theme `Props/` Subfolder:** Every prop `Model`/`BasePart` must declare `FootprintSize: Vector3` (bottom-center pivot at `Y = 0`) and fit without overhanging `8×9` doorways.
+- **Skeleton Anchor Markers (non-collidable transparent `Part`s):**
+  - `PropAnchor_<n>` (`FootprintSize: Vector3`, `SlotType: "Wall" | "Corner" | "Center"`)
+  - `LootAnchor_<n>` (`Tier: "Low" | "Med" | "High"`)
+  - `HidingSpot_<n>` (`HideType: "Closet" | "Desk" | "Crate"`)
+  - `LightAnchor_<n>` (`ZoneRequired: boolean`)
+- **Placeholder Isolation:** Decorative greybox props live inside each prefab's `PlaceholderArt` folder (`CanCollide = false`) so skins hide/replace them cleanly without changing collision or navmesh.
+- **Monster Skin Folder (`ServerStorage/MonsterSkins/<SkinId>/`):** Mesh children matching rig part names (`HumanoidRootPart`, `SpineTorso`, `Shoulders`, `SkullHead`, or `_L`/`_R` suffix matching onto duplicate `Leg`/`LongArm`/`Antler`/`EmberEye` parts; defaults to `HumanoidRootPart`) sized strictly inside `DOOR_W = 8` × `DOOR_H = 9`. Optional animation folder `ReplicatedStorage/NPCModels/StalkerAnimations` (or `Animations` child on rig) holds `idle`, `walk`, `chase`, `attack`, `stun` `Animation` instances.
+- **Selecting Cleanest Blender NPC Copy:** When multiple imported character copies exist, run `MonsterSkinApplier.selectCleanestRig(candidates)` to score `PrimaryPart`, `Humanoid`, `Animator`, weld integrity, `Anchored = false`, `Massless = true`, `CanCollide = false`, duplicate names, and doorway bounding-box fit — automatically rejecting broken/fragile imports.
+- **Oversized Custom Room Integration (e.g., Nuclear Generator Room):** Keep `CELL = 32` locked. `RoomPool.luau` already reserves `Room_NuclearGenerator` (`footprint = Vector2.new(2, 2)`, `minStage = 3`, `weight = 0` until imported). Either fit the room shell inside `32 × 12 × 32` **or** import it as `64×64` (`2×2` grid cells) and activate its `weight` once placed and validated in `ServerStorage/BunkerPrefabs`.
+
+### 2D. Drop-In Blender Object & NPC Skin Folders (`AssetRegistry.luau`)
+No code changes are required when Blender models arrive — drop them into `ServerStorage` using exact IDs (missing or invalid assets fall back cleanly to built-in greybox skeletons):
+- **`ServerStorage/ObjectSkins/<ObjectId>`:** `Object_Battery`, `Object_StunGun`, `Object_Fuse`, `Object_DoorKey`, `Object_LockedDoor`, `Object_CrankGenerator`, `Object_VentGrate`, `Object_HideCloset`, `Object_HideDesk`, `Object_HideToilet`, `Object_HideWallCrack`, `Object_Letter`, `Object_WallDrawing`.
+- **`ServerStorage/NPCSkins/<NpcId>` (or legacy `MonsterSkins/`):**
+  - `MainNPC_Stalker` — Armless pale flesh torso on **6 spider legs** (`Pelvis`, `SpineTorso`, `ShoulderStump_L/R`, `HeadMaw`, `MouthCavity`, `SpiderLeg_1..6`, `SpiderTibia_1..6`; `NPCSkeletonFactory.buildStalkerSkeleton()` scores **100/100** with unique bones & `Animator`).
+  - `RoomInstanceNPC` — Pitch-black spindly crouching silhouette, tall conical black hood (`HoodCone_1..5`), stark pale face (`PaleFace`, `Eye_L/R`, `Arm_L/R`, `Leg_L/R`).
+  - `ToadPassiveNPC` — Pale Surinam-toad (`FlatBody`, `BackPore_1..9`, `Forelimb_L/R`, `HindLeg_L/R`, `Eye_L/R`).
+  - `DeerIntroRig` — Spotted slender deer body (`Body`, `Belly`, `Spot_1..6`, `Leg_FL/FR/BL/BR`, `Neck`, `Tail`) with uncanny pale humanoid face (`HumanFace`, `Mouth`, `Eye_L/R`).
+  - `CallerNPC` — FNAF-style synergy caller (`Torso`, `Head`, `ThroatSac`, `Claw_L/R`, `Leg_L/R`, `Eye_L/R`; spawns once `>= callerMinClues` collected, relocates if Stalker `< 48` studs).
+
 ---
 
 ## 3. NPC Character Models (`ReplicatedStorage/NPCModels`)

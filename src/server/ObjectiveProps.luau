@@ -86,7 +86,7 @@ function ObjectiveProps.mount(anchor: BasePart, isKey: boolean): Folder
 	end
 	local lens = Instruments.part(
 		pickup,
-		"Locator lens",
+		if isKey then "Locator lens" else "ProximityGlowCore",
 		face * CFrame.new(0, -0.32, 0),
 		Vector3.new(0.19, 0.038, 0.07),
 		brass,
@@ -94,8 +94,18 @@ function ObjectiveProps.mount(anchor: BasePart, isKey: boolean): Folder
 	)
 	local light = Instance.new("PointLight")
 	light.Color = Color3.fromRGB(236, 188, 109)
-	light.Brightness = 0.42
-	light.Range = 4
+	light.Shadows = false
+	if isKey then
+		light.Brightness = 0.42
+		light.Range = 4
+	else
+		-- Matches TARDES design doc: fuses stay dim until player approaches (<= 14 studs)
+		lens.Transparency = 0.78
+		light.Name = "ProximityGlowLight"
+		light.Brightness = 0
+		light.Range = 7
+		anchor:SetAttribute("ProximityGlow", true)
+	end
 	light.Parent = lens
 	pickup.Parent = anchor
 	return pickup

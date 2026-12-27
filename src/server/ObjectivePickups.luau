@@ -2,6 +2,7 @@
 local Workspace = game:GetService("Workspace")
 local InteractionRouter = require(script.Parent.InteractionRouter)
 local ObjectiveProps = require(script.Parent.ObjectiveProps)
+local SoundEventBus = require(script.Parent.SoundEventBus)
 local ObjectivePickups = {}
 
 function ObjectivePickups.inReach(player: Player, part: BasePart, radius: number): boolean
@@ -62,6 +63,7 @@ function ObjectivePickups.spawn(
 		candidate:SetAttribute("ClaimedBy", player.UserId)
 		item.prompt.Enabled = false
 		item.prop:Destroy()
+		SoundEventBus.emit(candidate.Position, SoundEventBus.LOUDNESS.PICKUP_CLINK, "objective_pickup", player)
 		credit(item.kind)
 	end
 	local slots: { [Model]: number } = {}

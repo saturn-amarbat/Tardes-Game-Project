@@ -11,6 +11,8 @@ if script:FindFirstChild("Lobby") ~= nil then
 	end
 end
 
+local BunkerGridAdapter = require(script.BunkerGrid.BunkerGridAdapter)
+local BunkerGridConfig = require(script.BunkerGrid.Config)
 local RoomGenerator = require(script.RoomGenerator)
 local FlashlightReplicator = require(script.FlashlightReplicator)
 local PrologueManager = require(script.PrologueManager)
@@ -30,9 +32,30 @@ PrologueManager.init()
 FunnelAnalytics.init()
 SafeRoomService.init()
 MonetizationService.init()
+local currentStage = 1
+task.spawn(function()
+	local matchRemotes = ReplicatedStorage:WaitForChild("MatchRemotes", 10)
+	if matchRemotes then
+		matchRemotes:GetAttributeChangedSignal("RunState"):Connect(function()
+			local rs = matchRemotes:GetAttribute("RunState")
+			if rs == "Escaped" then
+				currentStage += 1
+			elseif rs == "Wiped" then
+				currentStage = 1
+			end
+		end)
+	end
+end)
+
 MatchScaleManager.init(function()
-	local rooms = RoomGenerator.generate(10)
-	NPCManager.init(rooms)
+	local rooms: { Model }
+	if BunkerGridConfig.USE_BUNKER_GRID then
+		local build = BunkerGridAdapter.build(currentStage)
+		rooms = build.rooms
+	else
+		rooms = RoomGenerator.generate(10)
+		NPCManager.init(rooms)
+	end
 	ClueSystem.init(rooms)
 	MaintenanceBay.install(rooms[1], #rooms > 1)
 	SurveyGallery.install(rooms)

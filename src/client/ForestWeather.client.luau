@@ -1,5 +1,6 @@
 --!strict
 local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 
 local terrain = Workspace.Terrain
@@ -66,8 +67,11 @@ local function leaveForest()
 		child.Parent = parent
 	end
 	table.clear(parked)
-	Lighting.ClockTime = oldClockTime
-	Lighting.ExposureCompensation = oldExposure
+	local localPlayer = Players.LocalPlayer
+	if not localPlayer or localPlayer:GetAttribute("DungeonEntered") ~= true then
+		Lighting.ClockTime = oldClockTime
+		Lighting.ExposureCompensation = oldExposure
+	end
 	active = false
 end
 
@@ -85,7 +89,9 @@ while true do
 	local camera = Workspace.CurrentCamera
 	if camera then
 		local p = camera.CFrame.Position
-		local inside = math.abs(p.X) < 154 and math.abs(p.Z + 172) < 147 and p.Y > 78
+		local localPlayer = Players.LocalPlayer
+		local inDungeon = localPlayer ~= nil and localPlayer:GetAttribute("DungeonEntered") == true
+		local inside = not inDungeon and math.abs(p.X) < 154 and math.abs(p.Z + 172) < 147 and p.Y > 78
 		if inside and not active then
 			enterForest()
 		elseif active and not inside then

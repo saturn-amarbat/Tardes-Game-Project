@@ -32,16 +32,31 @@ if script:FindFirstChild("Lobby") ~= nil then
 end
 
 local FlashlightController = require(script.FlashlightController)
-require(script.FlashlightReplicaClient).init()
-require(script.PrologueController).init()
-require(script.ObjectiveHUD).init()
-require(script.SpectatorController).init()
+-- Boot zero-yield lighting, controls & visual HUD immediately before remote-waiting modules
+require(script.DungeonLighting).init()
+FlashlightController.init()
 require(script.SprintController).init()
 require(script.HorrorFeedback).init()
 require(script.FieldJournal).init()
 require(script.LampFlicker).init()
+require(script.SpectatorController).init()
 
-FlashlightController.init()
+task.spawn(function()
+	require(script.FlashlightReplicaClient).init()
+end)
+task.spawn(function()
+	require(script.PrologueController).init()
+end)
+task.spawn(function()
+	require(script.ObjectiveHUD).init()
+end)
+task.spawn(function()
+	require(script.CallerMinigameUI).init()
+end)
+task.spawn(function()
+	require(script.StunGunController).init()
+end)
+require(script.ProximityFuseGlow).init()
 
 -- Auto-toggle flashlight on after spawn delay.
 task.delay(1, function()
